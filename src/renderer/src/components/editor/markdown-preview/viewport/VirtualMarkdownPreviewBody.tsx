@@ -59,6 +59,7 @@ const RenderedBlock = memo(function RenderedBlock({
 
 export function VirtualMarkdownPreviewBody({
   inert,
+  onPreviewViewportReady,
   revision,
   document,
   client,
@@ -74,6 +75,7 @@ export function VirtualMarkdownPreviewBody({
   activeAnnotationBlockKey
 }: {
   inert: boolean
+  onPreviewViewportReady?: (success: boolean) => void
   revision: number
   document: MarkdownPreviewDocument
   client: MarkdownPreviewDocumentClient
@@ -164,6 +166,11 @@ export function VirtualMarkdownPreviewBody({
     }
   }, [client, indicesKey])
   const viewportReady = rendered?.client === client && rendered.indicesKey === indicesKey
+  useEffect(() => {
+    if (viewportReady && rendered && (document.blocks.length === 0 || rendered.blocks.length > 0)) {
+      onPreviewViewportReady?.(!rendered.blocks.some((block) => block.oversized))
+    }
+  }, [viewportReady, rendered, document, onPreviewViewportReady])
   useMarkdownPreviewScrollAnchor({
     blocks: document.blocks,
     rootRef,

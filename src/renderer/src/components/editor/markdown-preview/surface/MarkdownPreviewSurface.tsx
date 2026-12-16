@@ -32,6 +32,7 @@ import type { MarkdownPreviewViewport } from '../viewport/use-markdown-preview-v
 export function MarkdownPreviewSurface({
   largePreview,
   documentState,
+  onPreviewViewportReady,
   documentSearch,
   largeNavigationRef,
   scrollCacheKey,
@@ -45,6 +46,7 @@ export function MarkdownPreviewSurface({
 }: {
   largePreview: boolean
   documentState: ReturnType<typeof useMarkdownPreviewDocument>
+  onPreviewViewportReady?: (success: boolean) => void
   documentSearch: ReturnType<typeof useMarkdownPreviewDocumentSearch>
   largeNavigationRef: RefObject<VirtualMarkdownPreviewNavigation | null>
   scrollCacheKey: string
@@ -208,6 +210,7 @@ export function MarkdownPreviewSurface({
               </p>
               {documentState.status === 'ready' ? (
                 <VirtualMarkdownPreviewBody
+                  onPreviewViewportReady={onPreviewViewportReady}
                   inert={documentState.refreshing}
                   revision={documentState.revision}
                   document={documentState.document}

@@ -40,6 +40,8 @@ import {
   isSameEditorFileOperationIdentity
 } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
+import { getTerminalMarkdownPreviewLoad } from './terminal-markdown-preview-load'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
@@ -58,6 +60,9 @@ export function useEditorPanelFileContentLoader({
       let acquisition: ReturnType<typeof acquireEditorFileOperation> | null = null
       let requestedFile: OpenFile | undefined
       let requiredLive = false
+      const terminalPreviewLoad = getTerminalMarkdownPreviewLoad(id)
+      const previewRead = terminalPreviewLoad?.beginRead()
+      let previewReadCompleted = false
       const matchesRequest = (file: OpenFile): boolean =>
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
@@ -82,7 +87,13 @@ export function useEditorPanelFileContentLoader({
       }
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
-        const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
+        const previewHost = terminalPreviewLoad?.hostId
+        const resolvedConnectionId =
+          terminalPreviewLoad && !previewHost
+            ? null
+            : previewHost && worktreeId
+              ? getConnectionIdForWorktreeCopy(useAppStore.getState(), worktreeId, previewHost)
+              : getConnectionIdForFile(worktreeId ?? null, filePath)
         const connectionId = resolvedConnectionId ?? undefined
         const liveAtStart = useAppStore.getState().openFiles.find((file) => file.id === id)
         const restoredOpenFile = liveAtStart ?? openFilesRef.current.find((file) => file.id === id)
@@ -95,7 +106,7 @@ export function useEditorPanelFileContentLoader({
           restoredOpenFile?.readOnly === true && restoredOpenFile.liveTail === true
         // Client-local tabs must not inherit workspace SSH/runtime ownership; explicit stamps still route.
         const isClientLocalTab = restoredOpenFile
-          ? isClientLocalReadOnlyTab(restoredOpenFile)
+          ? !previewHost && isClientLocalReadOnlyTab(restoredOpenFile)
           : false
         let readTarget: RuntimeClientTarget =
           isClientLocalTab && restoredOpenFile?.runtimeEnvironmentId === undefined
@@ -228,12 +239,24 @@ export function useEditorPanelFileContentLoader({
           notebookLimit: restoredOpenFile !== undefined && !restoredOpenFile.readOnly,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
+        if (
+          terminalPreviewLoad &&
+          (!terminalPreviewLoad.isCurrent() || !terminalPreviewLoad.accepts(readArgs))
+        ) {
+          return
+        }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
         const result = await readEditorPanelFileContent(key, options, () =>
           readEditorCsvFileContent(readArgs, allowPagedPreview)
         )
         if (!requestCurrent()) {
+          return
+        }
+        if (
+          terminalPreviewLoad &&
+          (!terminalPreviewLoad.isCurrent() || !terminalPreviewLoad.accepts(readArgs))
+        ) {
           return
         }
         if (result.csvPreview && useAppStore.getState().editorDrafts[id] !== undefined) {
@@ -273,6 +296,10 @@ export function useEditorPanelFileContentLoader({
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
         stampCleanTabDiskBaseline(id, result)
+        if (terminalPreviewLoad && previewRead) {
+          previewReadCompleted = true
+          terminalPreviewLoad.readFinished(previewRead, result)
+        }
       } catch (err) {
         if (!requestCurrent()) {
           return
@@ -295,6 +322,9 @@ export function useEditorPanelFileContentLoader({
             )
         })
       } finally {
+        if (!previewReadCompleted && terminalPreviewLoad && previewRead) {
+          terminalPreviewLoad.readFailed(previewRead)
+        }
         if (outstandingFileReadsRef.current[id] === generation) {
           delete outstandingFileReadsRef.current[id]
         }

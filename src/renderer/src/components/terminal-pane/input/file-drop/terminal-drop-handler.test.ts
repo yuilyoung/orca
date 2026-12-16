@@ -7,6 +7,10 @@ const mocks: {
   worktreePath: string
 } = vi.hoisted(() => ({ connectionId: null, wslRuntimeDistro: null, worktreePath: '' }))
 
+vi.mock('@/lib/workspace/ownership/connection-owner-resolution', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/workspace/ownership/connection-owner-resolution')>()),
+  getConnectionIdForWorktreeCopy: () => mocks.connectionId
+}))
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }
 }))

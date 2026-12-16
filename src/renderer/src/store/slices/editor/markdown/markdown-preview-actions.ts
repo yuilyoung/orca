@@ -120,122 +120,134 @@ export function createMarkdownPreviewActions(
         return false
       }
       intent.register(id)
-      const anchor = options?.anchor || undefined
-      let previewRelativePath = file.relativePath
-      set((s) => {
-        const existing = s.openFiles.find((openFile) => openFile.id === id)
-        // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
-        const { externalSshTargetId, terminalArtifactGrantId, readOnly } = inheritFileReadAuthority(
-          file,
-          s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
-            s.openFiles.find((openFile) => openFile.id === id)
+      try {
+        if (options?.onSettled) {
+          intent.onSettled(options.onSettled)
+        }
+        const anchor = options?.anchor || undefined
+        let previewRelativePath = file.relativePath
+        set((s) => {
+          const existing = s.openFiles.find((openFile) => openFile.id === id)
+          // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
+          const { externalSshTargetId, terminalArtifactGrantId, readOnly } =
+            inheritFileReadAuthority(
+              file,
+              s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
+                s.openFiles.find((openFile) => openFile.id === id)
+            )
+          const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
+          const operationProvenance =
+            file.externalSshTargetId !== undefined
+              ? (file.operationProvenance ?? source?.operationProvenance)
+              : (existing?.operationProvenance ??
+                file.operationProvenance ??
+                source?.operationProvenance)
+          const runtimeEnvironmentId = resolvedRuntimeEnvironmentId
+          const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
+
+          if (existing) {
+            const isPathAlias = existing.filePath !== file.filePath
+            const nextFilePath = isPathAlias ? existing.filePath : file.filePath
+            const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
+            previewRelativePath = nextRelativePath
+            // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
+            const grantChanged =
+              terminalArtifactGrantId !== undefined &&
+              existing.terminalArtifactGrantId !== terminalArtifactGrantId
+            const needsUpdate =
+              existing.operationProvenance !== operationProvenance ||
+              existing.relativePath !== nextRelativePath ||
+              existing.filePath !== nextFilePath ||
+              existing.language !== file.language ||
+              existing.externalSshTargetId !== externalSshTargetId ||
+              existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
+              existing.readOnly !== readOnly ||
+              existing.markdownPreviewSourceFileId !== sourceFileId ||
+              existing.markdownPreviewAnchor !== anchor ||
+              existing.mode !== 'markdown-preview'
+            return needsUpdate
+              ? {
+                  openFiles: s.openFiles.map((openFile) =>
+                    openFile.id === id
+                      ? {
+                          ...openFile,
+                          filePath: nextFilePath,
+                          relativePath: nextRelativePath,
+                          worktreeId: file.worktreeId,
+                          language: file.language,
+                          runtimeEnvironmentId,
+                          operationProvenance,
+                          externalSshTargetId,
+                          terminalArtifactGrantId,
+                          readOnly,
+                          ...(grantChanged
+                            ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
+                            : {}),
+                          markdownPreviewSourceFileId: sourceFileId,
+                          markdownPreviewAnchor: anchor,
+                          mode: 'markdown-preview' as const
+                        }
+                      : openFile
+                  ),
+                  ...activeResult
+                }
+              : activeResult
+          }
+
+          const newFile: OpenFile = {
+            id,
+            filePath: file.filePath,
+            relativePath: file.relativePath,
+            worktreeId: file.worktreeId,
+            language: file.language,
+            isDirty: false,
+            runtimeEnvironmentId,
+            operationProvenance,
+            externalSshTargetId,
+            terminalArtifactGrantId,
+            readOnly,
+            markdownPreviewSourceFileId: sourceFileId,
+            markdownPreviewAnchor: anchor,
+            mode: 'markdown-preview'
+          }
+
+          return {
+            openFiles: [...s.openFiles, newFile],
+            ...activeResult
+          }
+        })
+        // Why: a reentrant update may remove the chosen group after selection; never recreate it.
+        if (
+          linkIntent &&
+          targetGroupId &&
+          !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
+        ) {
+          intent.finish(null)
+          return false
+        }
+        intent.finish(() =>
+          openWorkspaceEditorItem(
+            get(),
+            id,
+            placementWorkspaceId,
+            `${previewRelativePath} (preview)`,
+            'editor',
+            false,
+            targetGroupId,
+            'focus',
+            undefined,
+            options?.requestedTabId
+          )
         )
-        const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
-        const operationProvenance =
-          file.externalSshTargetId !== undefined
-            ? (file.operationProvenance ?? source?.operationProvenance)
-            : (existing?.operationProvenance ??
-              file.operationProvenance ??
-              source?.operationProvenance)
-        const runtimeEnvironmentId = resolvedRuntimeEnvironmentId
-        const activeResult = buildEditorActiveResult(s, placementWorkspaceId, id)
-
-        if (existing) {
-          const isPathAlias = existing.filePath !== file.filePath
-          const nextFilePath = isPathAlias ? existing.filePath : file.filePath
-          const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
-          previewRelativePath = nextRelativePath
-          // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
-          const grantChanged =
-            terminalArtifactGrantId !== undefined &&
-            existing.terminalArtifactGrantId !== terminalArtifactGrantId
-          const needsUpdate =
-            existing.operationProvenance !== operationProvenance ||
-            existing.relativePath !== nextRelativePath ||
-            existing.filePath !== nextFilePath ||
-            existing.language !== file.language ||
-            existing.externalSshTargetId !== externalSshTargetId ||
-            existing.terminalArtifactGrantId !== terminalArtifactGrantId ||
-            existing.readOnly !== readOnly ||
-            existing.markdownPreviewSourceFileId !== sourceFileId ||
-            existing.markdownPreviewAnchor !== anchor ||
-            existing.mode !== 'markdown-preview'
-          return needsUpdate
-            ? {
-                openFiles: s.openFiles.map((openFile) =>
-                  openFile.id === id
-                    ? {
-                        ...openFile,
-                        filePath: nextFilePath,
-                        relativePath: nextRelativePath,
-                        worktreeId: file.worktreeId,
-                        language: file.language,
-                        runtimeEnvironmentId,
-                        operationProvenance,
-                        externalSshTargetId,
-                        terminalArtifactGrantId,
-                        readOnly,
-                        ...(grantChanged
-                          ? { fileContentReloadNonce: (openFile.fileContentReloadNonce ?? 0) + 1 }
-                          : {}),
-                        markdownPreviewSourceFileId: sourceFileId,
-                        markdownPreviewAnchor: anchor,
-                        mode: 'markdown-preview' as const
-                      }
-                    : openFile
-                ),
-                ...activeResult
-              }
-            : activeResult
+        if (linkIntent && targetGroupId) {
+          // Like an editor link open: created and reused views land identically, with focus on them.
+          get().focusGroup?.(placementWorkspaceId, targetGroupId)
         }
-
-        const newFile: OpenFile = {
-          id,
-          filePath: file.filePath,
-          relativePath: file.relativePath,
-          worktreeId: file.worktreeId,
-          language: file.language,
-          isDirty: false,
-          runtimeEnvironmentId,
-          operationProvenance,
-          externalSshTargetId,
-          terminalArtifactGrantId,
-          readOnly,
-          markdownPreviewSourceFileId: sourceFileId,
-          markdownPreviewAnchor: anchor,
-          mode: 'markdown-preview'
-        }
-
-        return {
-          openFiles: [...s.openFiles, newFile],
-          ...activeResult
-        }
-      })
-      // Why: a reentrant update may remove the chosen group after selection; never recreate it.
-      if (
-        linkIntent &&
-        targetGroupId &&
-        !isLiveLinkOpenGroup(get(), placementWorkspaceId, targetGroupId)
-      ) {
-        intent.finish(null)
-        return false
+        return true
+      } catch (error) {
+        intent.cancel()
+        throw error
       }
-      intent.finish(() =>
-        openWorkspaceEditorItem(
-          get(),
-          id,
-          placementWorkspaceId,
-          `${previewRelativePath} (preview)`,
-          'editor',
-          false,
-          targetGroupId
-        )
-      )
-      if (linkIntent && targetGroupId) {
-        // Like an editor link open: created and reused views land identically, with focus on them.
-        get().focusGroup?.(placementWorkspaceId, targetGroupId)
-      }
-      return true
     },
 
     makePreviewFilePermanent: (fileId, tabId) => {

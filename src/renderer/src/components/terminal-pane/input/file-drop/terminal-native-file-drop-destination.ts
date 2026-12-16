@@ -10,6 +10,7 @@ import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-f
 import { getLocalWslDropTarget } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
+import { tryOpenTerminalMarkdownDrop } from './terminal-drop-markdown-preview'
 
 export type NativeTerminalFileDropArgs = {
   manager: PaneManager
@@ -23,10 +24,11 @@ export type NativeTerminalFileDropArgs = {
 
 /** Capture before preparation so asynchronous work cannot choose a replacement PTY. */
 export function captureNativeTerminalFileDrop(
-  args: Omit<NativeTerminalFileDropArgs, 'paths'>
+  args: Omit<NativeTerminalFileDropArgs, 'paths'>,
+  markdownDrop?: { altKey: boolean; originalPathCount: number; isDestinationCurrent: () => boolean }
 ): (paths: string[]) => Promise<void> {
   try {
-    return captureNativeTerminalFileDropDestination(args)
+    return captureNativeTerminalFileDropDestination(args, markdownDrop)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'drop'))
     return async () => undefined
@@ -40,7 +42,8 @@ export async function handleNativeTerminalFileDrop(
 }
 
 function captureNativeTerminalFileDropDestination(
-  args: Omit<NativeTerminalFileDropArgs, 'paths'>
+  args: Omit<NativeTerminalFileDropArgs, 'paths'>,
+  markdownDrop?: { altKey: boolean; originalPathCount: number; isDestinationCurrent: () => boolean }
 ): (paths: string[]) => Promise<void> {
   const { manager, paneTransports, worktreeId, tabId, cwd, pane } = args
   const transport = paneTransports.get(pane.id)
@@ -70,8 +73,14 @@ function captureNativeTerminalFileDropDestination(
     if (!paths.length || !getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)) {
       return
     }
-    try {
+    const deliverFallback = async () => {
       owner?.assertCurrent()
+      if (
+        (markdownDrop && !markdownDrop.isDestinationCurrent()) ||
+        !getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+      ) {
+        return
+      }
       await deliverNativeTerminalFileDrop({
         manager,
         paneTransports,
@@ -84,6 +93,40 @@ function captureNativeTerminalFileDropDestination(
         worktreePath,
         localWslDrop
       })
+    }
+    try {
+      owner?.assertCurrent()
+      if (markdownDrop?.altKey) {
+        const outcome = await tryOpenTerminalMarkdownDrop({
+          ...markdownDrop,
+          paths,
+          destinationWorkspaceId: worktreeId,
+          tabId,
+          onLateFallback: () => {
+            void deliverFallback().catch((err) =>
+              toast.error(terminalFileDropErrorMessage(err, 'drop'))
+            )
+          },
+          isCurrent: () => {
+            if (
+              !markdownDrop.isDestinationCurrent() ||
+              !getCurrentTerminalDropTransport(manager, paneTransports, dropTarget)
+            ) {
+              return false
+            }
+            try {
+              owner?.assertCurrent()
+              return true
+            } catch {
+              return false
+            }
+          }
+        })
+        if (outcome !== 'fallback') {
+          return
+        }
+      }
+      await deliverFallback()
     } catch (err) {
       toast.error(terminalFileDropErrorMessage(err, 'drop'))
     }

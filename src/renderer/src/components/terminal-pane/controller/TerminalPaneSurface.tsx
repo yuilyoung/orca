@@ -184,13 +184,17 @@ export function TerminalPaneSurface({
           if (!manager) {
             return
           }
+          const paneTransports = paneTransportsRef.current
           void handleInternalTerminalFileDrop({
             manager,
-            paneTransports: paneTransportsRef.current,
+            paneTransports,
             worktreeId,
             tabId,
             cwd,
             dataTransfer: event.dataTransfer,
+            altKey: event.altKey,
+            isDestinationCurrent: () =>
+              managerRef.current === manager && paneTransportsRef.current === paneTransports,
             dropTarget: event.target
           })
         }}

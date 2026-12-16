@@ -4,6 +4,7 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 export type MarkdownPreviewProps = {
   content: string
   filePath: string
+  previewFileId?: string | null
   sourceFileId?: string | null
   sourceWorktreeId?: string | null
   /** Workspace-relative path of the previewed file, as the editor names it. */

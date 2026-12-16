@@ -263,6 +263,7 @@ export function EditorContent({
             key={`${viewStateScopeId}:${markdownPreviewViewStateKey}`}
             content={previewContent}
             filePath={activeFile.filePath}
+            previewFileId={activeFile.id}
             sourceFileId={previewSourceFileId}
             sourceWorktreeId={activeFile.worktreeId}
             sourceRelativePath={activeFile.relativePath}

@@ -1,4 +1,5 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
+import { getTerminalMarkdownPreviewLoad } from '../../loading/terminal-markdown-preview-load'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
@@ -24,6 +25,7 @@ const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 export default function MarkdownPreview({
   content,
   filePath,
+  previewFileId = null,
   sourceFileId = null,
   sourceWorktreeId = null,
   sourceRelativePath = null,
@@ -59,6 +61,28 @@ export default function MarkdownPreview({
     foundation.renderedContent,
     largePreview,
     recordBeforeSwap
+  )
+  useEffect(() => {
+    if (!previewFileId) {
+      return
+    }
+    const load = getTerminalMarkdownPreviewLoad(previewFileId)
+    if (!load) {
+      return
+    }
+    if (!largePreview) {
+      load.previewFinished(content, true)
+    } else if (documentState.status === 'error' && documentState.content === content) {
+      load.previewFinished(content, false)
+    }
+  }, [previewFileId, content, largePreview, documentState])
+  const onPreviewViewportReady = useCallback(
+    (success: boolean) => {
+      if (previewFileId && documentState.status === 'ready' && documentState.content === content) {
+        getTerminalMarkdownPreviewLoad(previewFileId)?.previewFinished(content, success)
+      }
+    },
+    [previewFileId, content, documentState]
   )
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
@@ -102,6 +126,7 @@ export default function MarkdownPreview({
         <MarkdownPreviewSurface
           largePreview={largePreview}
           documentState={documentState}
+          onPreviewViewportReady={onPreviewViewportReady}
           documentSearch={documentSearch}
           largeNavigationRef={largeNavigationRef}
           scrollCacheKey={scrollCacheKey}

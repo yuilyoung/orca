@@ -31,11 +31,16 @@ export function TerminalPaneHeaderDropSurface({
         if (!manager) {
           return
         }
+        const paneTransports = destination.paneTransportsRef.current
         void handleInternalTerminalFileDrop({
           ...destination,
           manager,
-          paneTransports: destination.paneTransportsRef.current,
+          paneTransports,
           dataTransfer: event.dataTransfer,
+          altKey: event.altKey,
+          isDestinationCurrent: () =>
+            destination.managerRef.current === manager &&
+            destination.paneTransportsRef.current === paneTransports,
           paneLeafId: destination.pane.leafId
         })
       }}

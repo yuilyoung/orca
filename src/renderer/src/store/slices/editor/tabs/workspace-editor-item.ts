@@ -22,7 +22,8 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  requestedTabId?: string
 ): string {
   // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
@@ -39,7 +40,7 @@ export function openWorkspaceEditorItem(
     return singletonTab.id
   }
   const fixedTabId =
-    isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : undefined
+    isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : requestedTabId
   const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
   if (resolvedGroupId) {
     const existing = state.findTabForEntityInGroup?.(
