@@ -150,7 +150,7 @@ export function createConnectorCloud({
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
-    onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+    onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
     onAccountSwitched: cancelConnectorConnectsForAccountChange,
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
     botItemNumbers: () => runtime.botItems.numbers.known(),
