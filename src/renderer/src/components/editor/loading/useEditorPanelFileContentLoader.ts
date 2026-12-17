@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { MARKDOWN_PREVIEW_PRELOAD, takeMarkdownPreviewContent } from './markdown-preview-preload'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -70,7 +71,12 @@ export function useEditorPanelFileContentLoader({
         if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
           return false
         }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
+        if (
+          requestedFile &&
+          live &&
+          (requestedFile[MARKDOWN_PREVIEW_PRELOAD] !== live[MARKDOWN_PREVIEW_PRELOAD] ||
+            !isSameEditorFileOperationIdentity(requestedFile, live))
+        ) {
           return false
         }
         try {
@@ -230,9 +236,17 @@ export function useEditorPanelFileContentLoader({
         }
         const readPathKey = `${readScope ?? ''}::${filePath}`
         const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
-        const result = await readEditorPanelFileContent(key, options, () =>
-          readEditorCsvFileContent(readArgs, allowPagedPreview)
-        )
+        const preload = liveAtStart ? takeMarkdownPreviewContent(liveAtStart) : undefined
+        const preloadedContent = preload ? await preload : null
+        if (!requestCurrent()) {
+          return
+        }
+        const result =
+          preloadedContent !== null
+            ? { content: preloadedContent, isBinary: false }
+            : await readEditorPanelFileContent(key, options, () =>
+                readEditorCsvFileContent(readArgs, allowPagedPreview)
+              )
         if (!requestCurrent()) {
           return
         }

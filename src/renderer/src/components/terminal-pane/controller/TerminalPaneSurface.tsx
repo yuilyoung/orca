@@ -191,6 +191,7 @@ export function TerminalPaneSurface({
             tabId,
             cwd,
             dataTransfer: event.dataTransfer,
+            altKey: event.altKey,
             dropTarget: event.target
           })
         }}
